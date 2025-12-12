@@ -1,0 +1,17 @@
+# Car Arena - зависимости
+# Установка: pip install -r requirements.txt
+
+# Основные (обязательно)
+numpy>=1.20
+pybullet>=3.0
+pygame>=2.0
+gymnasium>=0.29
+
+# Для обучения RL (опционально, но рекомендуется)
+stable-baselines3>=2.0
+torch>=2.0
+
+# Для визуализации обучения
+matplotlib>=3.5
+tqdm>=4.60
+rich>=10.0

@@ -1,0 +1,163 @@
+"""
+ШАБЛОН АГЕНТА - ВАША РЕАЛИЗАЦИЯ
+================================
+
+Этот файл — ваша точка входа. Реализуйте своего агента здесь.
+
+Observation space (что видит агент):
+    - state: np.ndarray (21,) — сенсоры (см. таблицу ниже)
+    - depth: np.ndarray (50, 85) — карта глубины в метрах
+    - grayscale: np.ndarray (50, 85) — ч/б изображение с камеры
+
+Action space (что делает агент):
+    - [throttle, brake, steering] — газ [0,1], тормоз [0,1], руль [-1,1]
+
+State vector (21 значение):
+    [0]  energy         - энергия [0, 1]
+    [1]  score          - счёт [0, 1]
+    [2-4] velocity      - скорость (vx, vy, vz)
+    [5-7] orientation   - углы (roll, pitch, yaw)
+    [8]  compass        - направление [-1, 1]
+    [9]  dist_to_center - расстояние до центра [0, 1]
+    [10] center_forward - центр впереди? [-1, 1]
+    [11] center_right   - центр справа? [-1, 1]
+    [12-14] gravity     - локальная гравитация
+    [15] speed          - скорость [0, 1]
+    [16-18] acceleration - ускорение (fwd, right, up)
+    [19] ammo           - патроны [0, 1]
+    [20] can_shoot      - можно стрелять? {0, 1}
+"""
+
+import numpy as np
+import os
+from core.base_agent import BaseAgent
+from typing import Dict, Any
+
+
+class MyAgent(BaseAgent):
+    """
+    Ваш агент для Car Arena.
+
+    Замените имя 'MyAgent' на своё (напр. 'IvanovAgent').
+    """
+
+    def __init__(self):
+        # ВАЖНО: укажите свою фамилию!
+        super().__init__(name="Фамилия")
+
+        self.model = None  # Ваша модель (если используете нейросеть)
+        self.model_path = os.path.join(os.path.dirname(__file__), "model")
+
+    def act(self, observation: Dict[str, np.ndarray]) -> np.ndarray:
+        """
+        Главный метод — выбор действия.
+
+        Args:
+            observation: {'state': (21,), 'depth': (50,85), 'grayscale': (50,85)}
+
+        Returns:
+            action: [throttle, brake, steering] или [throttle, brake, steering, shoot]
+        """
+        state = observation['state']
+        depth = observation['depth']
+        # grayscale = observation['grayscale']  # если нужно
+
+        # =====================================================
+        # ВАРИАНТ 1: Простая эвристика (для начала)
+        # =====================================================
+
+        energy = state[0]      # Энергия [0, 1]
+        speed = state[15]      # Текущая скорость [0, 1]
+        center_right = state[11]  # Центр арены справа? [-1, 1]
+
+        # Анализ depth: ищем ближайшие объекты
+        h, w = depth.shape
+        left_depth = depth[:, :w//3].mean()
+        center_depth = depth[:, w//3:2*w//3].mean()
+        right_depth = depth[:, 2*w//3:].mean()
+
+        # Едем к ближайшему объекту
+        min_depth = min(left_depth, center_depth, right_depth)
+
+        if min_depth < 8.0:  # Есть что-то близко
+            if left_depth == min_depth:
+                steering = -0.6
+            elif right_depth == min_depth:
+                steering = 0.6
+            else:
+                steering = 0.0
+        else:
+            # Нет целей — едем к центру арены
+            steering = np.clip(center_right * 1.5, -0.8, 0.8)
+
+        # Газ: больше если мало энергии (нужны кристаллы)
+        throttle = 0.8 if energy < 0.3 else 0.6
+        brake = 0.0
+
+        return np.array([throttle, brake, steering], dtype=np.float32)
+
+        # =====================================================
+        # ВАРИАНТ 2: Использование обученной модели
+        # =====================================================
+        # if self.model is not None:
+        #     # Подготовка входа для модели
+        #     depth_features = depth.mean(axis=0) / 20.0  # (85,)
+        #     obs = np.concatenate([state, depth_features])
+        #
+        #     action, _ = self.model.predict(obs, deterministic=True)
+        #     return np.array(action, dtype=np.float32)
+
+    def reset(self) -> None:
+        """Вызывается в начале каждого матча."""
+        pass  # Сбросьте внутреннее состояние если нужно
+
+    # =========================================================================
+    # МЕТОДЫ ДЛЯ ОБУЧЕНИЯ (реализуйте если используете RL)
+    # =========================================================================
+
+    def train(self, env, timesteps: int, **kwargs) -> Dict[str, Any]:
+        """
+        Обучение агента.
+
+        Args:
+            env: CarArenaGymEnv — Gym-совместимая среда
+            timesteps: количество шагов обучения
+
+        Returns:
+            Dict с метриками обучения
+
+        Пример с PPO (Stable-Baselines3):
+            from stable_baselines3 import PPO
+
+            self.model = PPO("MlpPolicy", env, verbose=1)
+            self.model.learn(total_timesteps=timesteps)
+
+            return {"status": "trained"}
+        """
+        raise NotImplementedError(
+            "Реализуйте метод train() для обучения вашего агента.\n"
+            "Или используйте готовую эвристику в методе act()."
+        )
+
+    def save(self, path: str) -> None:
+        """Сохранение модели."""
+        raise NotImplementedError("Реализуйте сохранение модели")
+
+    def load(self, path: str) -> bool:
+        """Загрузка модели. Возвращает True если успешно."""
+        return False
+
+    def get_training_config(self) -> Dict[str, Any]:
+        """Конфигурация для отображения."""
+        return {
+            "algorithm": "heuristic",  # или "PPO", "DQN", и т.д.
+            "description": "Базовая эвристика на depth"
+        }
+
+
+# def load_agent() -> BaseAgent:
+#     """
+#     Функция загрузки агента.
+#     НЕ ИЗМЕНЯЙТЕ СИГНАТУРУ ЭТОЙ ФУНКЦИИ!
+#     """
+#     return MyAgent()
